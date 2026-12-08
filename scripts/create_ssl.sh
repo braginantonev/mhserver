@@ -1,6 +1,7 @@
 #!/bin/bash
 
-SAN=""
+DOMAIN="localhost"
+ADDRESS="127.0.0.1"
 
 write_org_info() {
     echo -e "\nWrite organization info\n"
@@ -13,8 +14,13 @@ create_root_cert() {
 }
 
 create_TLS_cert() {
+    local cn=$DOMAIN
+    if [[ "$cn" == "" ]]; then
+        cn=$ADDRESS
+    fi
+
     sudo openssl x509 -req -in org.csr -CA rootCA.pem -CAkey rootCA.key -CAcreateserial -out org.crt -days 365 -sha256 \
-        -subj "/CN=$SAN" \
+        -subj "/CN=$cn" \
         -extfile v3.ext
 }
 
@@ -46,7 +52,23 @@ fi
 
 cd ssl
 
-read -e -p "Enter Subject Alternative Name (SAN): " SAN
+echo "Subject Alternative Name (SAN) initialization..."
+echo "You can skip enter domain or IP if you doesn't have him, but one of them must be set in any case."
+read -e -p "Enter your domain (skip if doesn't have): " input_domain
+read -e -p "Enter your address (skip if doesn't have): " input_address
+
+if [ "$input_domain" == "" ] && [ "$input_address" == "" ]; then
+    echo "Domain or IP address must be set"
+    exit 1
+fi
+
+if [[ "$input_domain" != "" ]]; then
+    DOMAIN=$input_domain
+fi
+
+if [[ "$input_address" != "" ]]; then
+    ADDRESS=$input_address
+fi
 
 sudo touch v3.ext
 sudo tee v3.ext >/dev/null <<-EOF
@@ -56,8 +78,10 @@ keyUsage = digitalSignature, nonRepudiation, keyEncipherment, dataEncipherment
 subjectAltName = @alt_names
 
 [alt_names]
-DNS.1 = $SAN
-DNS.2 = *.$SAN
+IP.1 = $ADDRESS
+
+DNS.1 = $DOMAIN
+DNS.2 = *.$DOMAIN
 EOF
 
 if [[ !(-e rootCA.key) ]]; then
